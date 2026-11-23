@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="card">
+  <h1>🎅 Secret Santa</h1>
+  <p class="sub">Add the names. Each person gets a private link that shows their assignment.</p>
+
+  <form id="add-form" class="row">
+    <input id="name" type="text" placeholder="Name" autocomplete="off" required>
+    <button type="submit">Add</button>
+  </form>
+
+  <ul id="people" class="people"></ul>
+  <p id="hint" class="hint">Add at least 3 people.</p>
+
+  <button id="draw" class="primary" disabled>Draw names</button>
+  <p id="error" class="error" hidden></p>
+
+  <section id="results" hidden>
+    <h2>Private links</h2>
+    <p class="sub">Send each link only to the named person. Do not open the links yourself.</p>
+    <ul id="links" class="links"></ul>
+    <button id="copy-all" class="secondary">Copy all links</button>
+  </section>
+</main>
+
+<script>
+// The UI uses the existing Flask endpoints. It does not change the server code.
+const people = [];
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function render() {
+  $("people").innerHTML = people
+    .map((p, i) => `<li><span>${esc(p)}</span><button class="x" data-i="${i}" aria-label="Remove ${esc(p)}">✕</button></li>`)
+    .join("");
+  $("draw").disabled = people.length < 3;
+  $("hint").hidden = people.length >= 3;
+}
+
+$("add-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("name").value.trim();
+  $("error").hidden = true;
+  if (!name) return;
+  if (people.some((p) => p.toLowerCase() === name.toLowerCase())) {
+    showError(`"${name}" is already on the list.`);
+    return;
+  }
+  people.push(name);
+  $("name").value = "";
+  $("name").focus();
+  render();
+});
+
+$("people").addEventListener("click", (e) => {
+  const btn = e.target.closest(".x");
+  if (!btn) return;
+  people.splice(Number(btn.dataset.i), 1);
+  render();
+});
+
+function showError(msg) {
+  $("error").textContent = msg;
+  $("error").hidden = false;
+}
+
+$("draw").addEventListener("click", async () => {
+  $("error").hidden = true;
+  $("draw").disabled = true;
+  try {
+    const qs = new URLSearchParams();
+    people.forEach((p) => qs.append("p", p));
+    const res = await fetch(`/assign-secret-santa?${qs}`);
+    if (!res.ok) throw new Error(`Server error ${res.status}`);
+    const html = await res.text();
+
+    // Read the links from the HTML that the server returns.
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const base = new URL("/assign-secret-santa", location.origin);
+    const results = [...doc.querySelectorAll("a")].map((a) => {
+      const src = new URL(a.getAttribute("href"), base);
+      const link = new URL("reveal.html", location.href);
+      link.searchParams.set("participant", src.searchParams.get("participant") || "");
+      link.searchParams.set("data", src.searchParams.get("data") || "");
+      link.searchParams.set("key", src.searchParams.get("key") || "");
+      return { name: src.searchParams.get("participant"), url: link.toString() };
+    });
+
+    $("links").innerHTML = results
+      .map((r) => `<li><span class="who">${esc(r.name || "")}</span>
+        <input readonly value="${esc(r.url)}">
+        <button class="secondary copy" data-url="${esc(r.url)}">Copy</button></li>`)
+      .join("");
+    $("results").hidden = false;
+    $("copy-all").onclick = () =>
+      copy(results.map((r) => `${r.name}: ${r.url}`).join("\n"), $("copy-all"));
+  } catch (err) {
+    showError(`The draw failed: ${err.message}`);
+  } finally {
+    $("draw").disabled = people.length < 3;
+  }
+});
+
+$("links").addEventListener("click", (e) => {
+  const btn = e.target.closest(".copy");
+  if (btn) copy(btn.dataset.url, btn);
+});
+
+async function copy(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+    const old = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(() => (btn.textContent = old), 1500);
+  } catch {
+    showError("Copy failed. Select the link and copy it manually.");
+  }
+}
+
+render();
+</script>
+</body>
+</html>

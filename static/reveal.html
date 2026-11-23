@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your Secret Santa</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="card center">
+  <h1>🎁</h1>
+  <p id="greeting" class="sub">Your Secret Santa assignment is ready.</p>
+  <button id="open" class="primary">Unwrap</button>
+  <div id="answer" class="answer" hidden>
+    <p class="sub">You buy a gift for</p>
+    <p id="assignee" class="assignee"></p>
+  </div>
+  <p id="error" class="error" hidden></p>
+</main>
+
+<script>
+// Calls the existing /reveal endpoint and shows the result.
+const params = new URLSearchParams(location.search);
+const name = params.get("participant");
+if (name) document.getElementById("greeting").textContent = `Hi ${name}, your assignment is ready.`;
+
+document.getElementById("open").addEventListener("click", async () => {
+  const err = document.getElementById("error");
+  err.hidden = true;
+  try {
+    const qs = new URLSearchParams({ data: params.get("data") || "", key: params.get("key") || "" });
+    const res = await fetch(`/reveal?${qs}`);
+    if (!res.ok) throw new Error();
+    const text = await res.text();
+    const assignee = text.replace(/^Your Secret Santa assignment is:\s*/, "");
+    document.getElementById("assignee").textContent = assignee;
+    document.getElementById("answer").hidden = false;
+    document.getElementById("open").hidden = true;
+  } catch {
+    err.textContent = "This link is not valid. Ask the organizer for a new link.";
+    err.hidden = false;
+  }
+});
+</script>
+</body>
+</html>

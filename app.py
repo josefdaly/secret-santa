@@ -5,7 +5,14 @@ import copy
 import os
 import settings
 
-app = Flask(__name__)
+# Serve files in static/ at the site root (/style.css, /reveal.html).
+app = Flask(__name__, static_folder="static", static_url_path="")
+
+
+@app.route("/")
+def index():
+    return app.send_static_file("index.html")
+
 
 
 @app.route("/assign-secret-santa")
